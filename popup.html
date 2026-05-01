@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Meet Chat TTS</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;600;700&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0f1117;
+      --surface:  #1a1d27;
+      --border:   #2a2d3a;
+      --accent:   #6ee7b7;
+      --accent2:  #38bdf8;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --danger:   #f87171;
+      --radius:   10px;
+    }
+
+    body {
+      width: 300px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      padding: 0;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #1a2a3a 0%, #0f1117 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 18px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+
+    header p {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    /* ── Toggle switch ── */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toggle-label {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .toggle {
+      position: relative;
+      width: 44px; height: 24px;
+    }
+
+    .toggle input { opacity: 0; width: 0; height: 0; }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: var(--border);
+      border-radius: 24px;
+      cursor: pointer;
+      transition: background .2s;
+    }
+
+    .slider::before {
+      content: '';
+      position: absolute;
+      width: 18px; height: 18px;
+      left: 3px; top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform .2s;
+    }
+
+    input:checked + .slider { background: var(--accent); }
+    input:checked + .slider::before { transform: translateX(20px); }
+
+    /* ── Body ── */
+    .body { padding: 14px 18px; display: flex; flex-direction: column; gap: 14px; }
+
+    .field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      margin-bottom: 6px;
+    }
+
+    select, input[type="text"] {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      padding: 8px 10px;
+      outline: none;
+      transition: border-color .15s;
+    }
+
+    select:focus, input[type="text"]:focus {
+      border-color: var(--accent2);
+    }
+
+    select option { background: var(--surface); }
+
+    /* ── Sliders ── */
+    .slider-field { display: flex; flex-direction: column; gap: 6px; }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      -webkit-appearance: none;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 0 3px rgba(110,231,183,.2);
+    }
+
+    .val-badge {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 5px;
+      min-width: 34px;
+      text-align: center;
+      color: var(--accent);
+    }
+
+    /* ── Status pill ── */
+    .status {
+      font-size: 11px;
+      padding: 5px 10px;
+      border-radius: 20px;
+      text-align: center;
+      font-weight: 600;
+      letter-spacing: .3px;
+      transition: all .2s;
+    }
+
+    .status.on  { background: rgba(110,231,183,.12); color: var(--accent); }
+    .status.off { background: rgba(248,113,113,.10); color: var(--danger); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 10px 18px;
+      font-size: 10px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🎙️</div>
+  <div>
+    <h1>Meet Chat TTS</h1>
+    <p>Auto-reads chat messages aloud</p>
+  </div>
+</header>
+
+<div class="toggle-row">
+  <span class="toggle-label">Read chat aloud</span>
+  <label class="toggle">
+    <input type="checkbox" id="enabled" checked />
+    <span class="slider"></span>
+  </label>
+</div>
+
+<div class="body">
+
+  <!-- Status -->
+  <div class="status on" id="statusPill">🟢 Listening for messages</div>
+
+  <!-- Voice selector -->
+  <div class="field">
+    <label>Voice</label>
+    <select id="voiceSelect"><option value="">System default</option></select>
+  </div>
+
+  <!-- Sender filter -->
+  <div class="field">
+    <label>Only read from (optional)</label>
+    <input type="text" id="filterSender" placeholder="e.g. Babe / GF name…" />
+  </div>
+
+  <!-- Speed -->
+  <div class="field slider-field">
+    <label>Speed</label>
+    <div class="slider-row">
+      <input type="range" id="rate" min="0.5" max="2" step="0.05" value="1" />
+      <span class="val-badge" id="rateVal">1.0×</span>
+    </div>
+  </div>
+
+  <!-- Pitch -->
+  <div class="field slider-field">
+    <label>Pitch</label>
+    <div class="slider-row">
+      <input type="range" id="pitch" min="0.5" max="2" step="0.05" value="1" />
+      <span class="val-badge" id="pitchVal">1.0</span>
+    </div>
+  </div>
+
+  <!-- Volume -->
+  <div class="field slider-field">
+    <label>Volume</label>
+    <div class="slider-row">
+      <input type="range" id="volume" min="0" max="1" step="0.05" value="1" />
+      <span class="val-badge" id="volumeVal">100%</span>
+    </div>
+  </div>
+
+</div>
+
+<footer>Works on meet.google.com · Reload Meet tab after install</footer>
+
+<script src="popup.js"></script>
+</body>
+</html>
