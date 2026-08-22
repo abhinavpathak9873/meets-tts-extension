@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Chat TTS",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Reads Google Meet chat aloud with a natural, private Kokoro voice.",
   "permissions": ["storage", "offscreen"],
   "host_permissions": [

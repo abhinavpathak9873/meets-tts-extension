@@ -74,7 +74,7 @@ els.testVoice.addEventListener('click', async () => {
     const result = await chrome.runtime.sendMessage({
       target: 'background', type: 'speak', text: 'Hi! Your Meet chat voice is ready.', settings: settings(),
     });
-    if (!result?.ok) throw new Error(result?.error || 'Unable to start speech');
+    if (!result?.ok) throw new Error(result?.error || 'The background audio engine did not respond. Reload the extension and try again.');
     updateStatus(true, '🟢 Voice test started');
   } catch (error) {
     updateStatus(false, `⚠️ ${error.message}`);

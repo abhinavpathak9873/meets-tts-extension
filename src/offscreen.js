@@ -54,6 +54,10 @@ async function play(text, settings) {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.target !== 'offscreen') return false;
+  if (message.type === 'ping') {
+    sendResponse({ ok: true });
+    return false;
+  }
   if (message.type === 'stop') {
     currentAudio?.pause();
     sendResponse({ ok: true });
