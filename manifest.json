@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Chat TTS",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Background chat reader for accessible Google Meet conversations.",
   "permissions": ["storage", "tts"],
   "background": {

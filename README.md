@@ -8,7 +8,7 @@ A Chrome extension designed for accessible conversations with people who communi
 - Keeps the Meet chat panel monitored automatically
 - Continues speaking when Meet is not the active tab or desktop
 - Indian, American, British, automatic, and installed voice choices
-- Sender announcements, sender filtering, speed, pitch, and volume controls
+- Optional sender filtering plus speed, pitch, and volume controls
 - Queues received messages so rapid replies are not cut off
 - One-click voice test and stop controls
 
@@ -30,4 +30,4 @@ npm run check
 npm run build
 ```
 
-The content script only detects canonical Meet message records. It waits briefly for Meet to finish rendering each record, rejects both known self-message markers, requires a real sender label, and deduplicates by Meet's message ID. Speech is handled by the extension service worker through `chrome.tts`, so audio is not tied to page visibility.
+The content script only detects canonical Meet message records. It waits briefly for Meet to finish rendering each record, rejects both known self-message markers, requires a real sender label, and deduplicates by Meet's message ID. Only the message text is spoken—never the sender's name. Speech is handled by the extension service worker through `chrome.tts`, so audio is not tied to page visibility.

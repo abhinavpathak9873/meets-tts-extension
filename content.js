@@ -7,7 +7,6 @@
   const defaults = {
     enabled: true,
     autoOpenChat: true,
-    announceSender: true,
     filterSender: '',
     rate: 1,
     pitch: 1,
@@ -63,7 +62,7 @@
       if (!settings.enabled) return;
       if (settings.filterSender && !sender.toLowerCase().includes(settings.filterSender.toLowerCase())) return;
 
-      const text = settings.announceSender ? `${sender} says: ${message}` : message;
+      const text = message;
       try {
         const result = await chrome.runtime.sendMessage({ target: 'background', type: 'speak', text, settings });
         if (!result?.ok) throw new Error(result?.error || 'Speech engine did not respond');

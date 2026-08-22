@@ -1,12 +1,12 @@
 const $ = (id) => document.getElementById(id);
 const els = {
-  enabled: $('enabled'), autoOpenChat: $('autoOpenChat'), announceSender: $('announceSender'),
+  enabled: $('enabled'), autoOpenChat: $('autoOpenChat'),
   voiceSelect: $('voiceSelect'), filterSender: $('filterSender'), rate: $('rate'), pitch: $('pitch'),
   volume: $('volume'), rateVal: $('rateVal'), pitchVal: $('pitchVal'), volumeVal: $('volumeVal'),
   statusPill: $('statusPill'), testVoice: $('testVoice'), stopVoice: $('stopVoice'),
 };
 const defaults = {
-  enabled: true, autoOpenChat: true, announceSender: true, voiceMode: 'default',
+  enabled: true, autoOpenChat: true, voiceMode: 'default',
   filterSender: '', rate: 1, pitch: 1, volume: 1,
 };
 let savedVoiceMode = 'default';
@@ -70,7 +70,6 @@ function currentSettings() {
   return {
     enabled: els.enabled.checked,
     autoOpenChat: els.autoOpenChat.checked,
-    announceSender: els.announceSender.checked,
     voiceMode: els.voiceSelect.value || 'default',
     filterSender: els.filterSender.value.trim(),
     rate: parseFloat(els.rate.value),
@@ -90,7 +89,6 @@ chrome.storage.sync.get(defaults, async (saved) => {
   savedVoiceMode = saved.voiceMode;
   els.enabled.checked = saved.enabled;
   els.autoOpenChat.checked = saved.autoOpenChat;
-  els.announceSender.checked = saved.announceSender;
   els.filterSender.value = saved.filterSender;
   els.rate.value = saved.rate;
   els.pitch.value = saved.pitch;
@@ -105,7 +103,7 @@ chrome.storage.local.get({ meetStatus: 'unknown', lastReceivedAt: 0 }, (state) =
   if (state.meetStatus === 'disconnected') updateStatus(false, '⚠️ Open or reload a Google Meet tab');
 });
 
-[els.enabled, els.autoOpenChat, els.announceSender, els.voiceSelect, els.filterSender]
+[els.enabled, els.autoOpenChat, els.voiceSelect, els.filterSender]
   .forEach((el) => el.addEventListener('change', save));
 [els.rate, els.pitch, els.volume].forEach((el) => {
   el.addEventListener('input', updateLabels);
