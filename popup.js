@@ -1,92 +1,91 @@
-// ── Meet Chat TTS – Popup ───────────────────────────────────────
-
-const $ = id => document.getElementById(id);
-
+const $ = (id) => document.getElementById(id);
 const els = {
-  enabled:      $('enabled'),
-  voiceSelect:  $('voiceSelect'),
-  filterSender: $('filterSender'),
-  rate:         $('rate'),
-  pitch:        $('pitch'),
-  volume:       $('volume'),
-  rateVal:      $('rateVal'),
-  pitchVal:     $('pitchVal'),
-  volumeVal:    $('volumeVal'),
-  statusPill:   $('statusPill'),
+  enabled: $('enabled'), voiceSelect: $('voiceSelect'), filterSender: $('filterSender'),
+  rate: $('rate'), volume: $('volume'), rateVal: $('rateVal'), volumeVal: $('volumeVal'),
+  statusPill: $('statusPill'), testVoice: $('testVoice'),
 };
 
-// ── Populate voice list ──────────────────────────────────────────
-function populateVoices(savedName) {
-  const voices = speechSynthesis.getVoices();
-  // Keep only English-ish voices (or all if none are English)
-  const filtered = voices.filter(v => v.lang.startsWith('en')) || voices;
-  els.voiceSelect.innerHTML = '<option value="">System default</option>';
-  filtered.forEach(v => {
-    const opt = document.createElement('option');
-    opt.value = v.name;
-    opt.textContent = `${v.name} (${v.lang})`;
-    if (v.name === savedName) opt.selected = true;
-    els.voiceSelect.appendChild(opt);
-  });
+const voices = [
+  ['af_heart', 'Heart — warm, natural (recommended)'],
+  ['af_bella', 'Bella — expressive'],
+  ['af_nicole', 'Nicole — calm'],
+  ['af_sarah', 'Sarah — clear'],
+  ['af_kore', 'Kore — bright'],
+  ['bf_emma', 'Emma — British'],
+];
+for (const [value, label] of voices) {
+  const option = document.createElement('option');
+  option.value = value;
+  option.textContent = label;
+  els.voiceSelect.append(option);
 }
 
-speechSynthesis.addEventListener('voiceschanged', () => {
-  chrome.storage.sync.get({ voiceName: '' }, s => populateVoices(s.voiceName));
-});
-// Also try immediately (some browsers load voices synchronously)
-chrome.storage.sync.get({ voiceName: '' }, s => populateVoices(s.voiceName));
-
-// ── Load saved settings ──────────────────────────────────────────
-chrome.storage.sync.get(
-  { enabled: true, rate: 1.0, pitch: 1.0, volume: 1.0, voiceName: '', filterSender: '' },
-  (s) => {
-    els.enabled.checked       = s.enabled;
-    els.rate.value            = s.rate;
-    els.pitch.value           = s.pitch;
-    els.volume.value          = s.volume;
-    els.filterSender.value    = s.filterSender;
-    updateLabels();
-    updateStatus(s.enabled);
-  }
-);
-
-// ── Helpers ──────────────────────────────────────────────────────
 function updateLabels() {
-  els.rateVal.textContent   = parseFloat(els.rate.value).toFixed(2) + '×';
-  els.pitchVal.textContent  = parseFloat(els.pitch.value).toFixed(2);
-  els.volumeVal.textContent = Math.round(els.volume.value * 100) + '%';
+  els.rateVal.textContent = `${parseFloat(els.rate.value).toFixed(2)}×`;
+  els.volumeVal.textContent = `${Math.round(els.volume.value * 100)}%`;
 }
 
-function updateStatus(on) {
-  if (on) {
-    els.statusPill.textContent = '🟢 Listening for messages';
-    els.statusPill.className   = 'status on';
-  } else {
-    els.statusPill.textContent = '🔴 TTS paused';
-    els.statusPill.className   = 'status off';
-  }
+function updateStatus(on, text) {
+  els.statusPill.textContent = text || (on ? '🟢 Listening for messages' : '🔴 TTS paused');
+  els.statusPill.className = `status ${on ? 'on' : 'off'}`;
+}
+
+function settings() {
+  return {
+    enabled: els.enabled.checked,
+    rate: parseFloat(els.rate.value),
+    volume: parseFloat(els.volume.value),
+    kokoroVoice: els.voiceSelect.value,
+    filterSender: els.filterSender.value.trim(),
+  };
 }
 
 function save() {
-  const settings = {
-    enabled:      els.enabled.checked,
-    rate:         parseFloat(els.rate.value),
-    pitch:        parseFloat(els.pitch.value),
-    volume:       parseFloat(els.volume.value),
-    voiceName:    els.voiceSelect.value,
-    filterSender: els.filterSender.value.trim(),
-  };
-  chrome.storage.sync.set(settings);
+  const value = settings();
+  chrome.storage.sync.set(value);
   updateLabels();
-  updateStatus(settings.enabled);
+  updateStatus(value.enabled);
 }
 
-// ── Wire up events ───────────────────────────────────────────────
-[els.enabled, els.voiceSelect, els.filterSender].forEach(el =>
-  el.addEventListener('change', save)
+chrome.storage.sync.get(
+  { enabled: true, rate: 1, volume: 1, kokoroVoice: 'af_heart', filterSender: '' },
+  (saved) => {
+    els.enabled.checked = saved.enabled;
+    els.rate.value = saved.rate;
+    els.volume.value = saved.volume;
+    els.voiceSelect.value = saved.kokoroVoice;
+    els.filterSender.value = saved.filterSender;
+    updateLabels();
+    updateStatus(saved.enabled);
+  },
 );
 
-[els.rate, els.pitch, els.volume].forEach(el => {
-  el.addEventListener('input',  updateLabels);
+[els.enabled, els.voiceSelect, els.filterSender].forEach((el) => el.addEventListener('change', save));
+[els.rate, els.volume].forEach((el) => {
+  el.addEventListener('input', updateLabels);
   el.addEventListener('change', save);
+});
+
+els.testVoice.addEventListener('click', async () => {
+  save();
+  els.testVoice.disabled = true;
+  updateStatus(true, '⏳ Preparing natural voice…');
+  try {
+    const result = await chrome.runtime.sendMessage({
+      target: 'background', type: 'speak', text: 'Hi! Your Meet chat voice is ready.', settings: settings(),
+    });
+    if (!result?.ok) throw new Error(result?.error || 'Unable to start speech');
+    updateStatus(true, '🟢 Voice test started');
+  } catch (error) {
+    updateStatus(false, `⚠️ ${error.message}`);
+  } finally {
+    els.testVoice.disabled = false;
+  }
+});
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type !== 'tts-status') return;
+  if (message.status === 'loading') updateStatus(true, `⏳ Downloading voice${message.progress ? ` ${message.progress}%` : '…'}`);
+  if (message.status === 'ready') updateStatus(true, '🟢 Natural voice ready');
+  if (message.status === 'error') updateStatus(false, `⚠️ ${message.error}`);
 });

@@ -1,6 +1,6 @@
 // ── Meet Chat TTS ──────────────────────────────────────────────
 // Watches the Google Meet chat panel for new messages and reads
-// them aloud using the Web Speech API.
+// them aloud using a local Kokoro model in the extension.
 // ───────────────────────────────────────────────────────────────
 
 (function () {
@@ -9,9 +9,8 @@
   // ── State ───────────────────────────────────────────────────
   let enabled = true;
   let rate    = 1.0;
-  let pitch   = 1.0;
   let volume  = 1.0;
-  let voice   = null;   // SpeechSynthesisVoice or null (default)
+  let kokoroVoice = 'af_heart';
   let filterSender = ''; // Only read messages from this sender ('' = everyone)
 
   // Track messages we've already spoken so we don't repeat on DOM re-renders
@@ -19,14 +18,13 @@
 
   // ── Load persisted settings ─────────────────────────────────
   chrome.storage.sync.get(
-    { enabled: true, rate: 1.0, pitch: 1.0, volume: 1.0, voiceName: '', filterSender: '' },
+    { enabled: true, rate: 1.0, volume: 1.0, kokoroVoice: 'af_heart', filterSender: '' },
     (s) => {
       enabled      = s.enabled;
       rate         = s.rate;
-      pitch        = s.pitch;
       volume       = s.volume;
+      kokoroVoice  = s.kokoroVoice;
       filterSender = s.filterSender;
-      setVoiceByName(s.voiceName);
     }
   );
 
@@ -34,37 +32,20 @@
   chrome.storage.onChanged.addListener((changes) => {
     if ('enabled'      in changes) enabled      = changes.enabled.newValue;
     if ('rate'         in changes) rate         = changes.rate.newValue;
-    if ('pitch'        in changes) pitch        = changes.pitch.newValue;
     if ('volume'       in changes) volume       = changes.volume.newValue;
+    if ('kokoroVoice'  in changes) kokoroVoice  = changes.kokoroVoice.newValue;
     if ('filterSender' in changes) filterSender = changes.filterSender.newValue;
-    if ('voiceName'    in changes) setVoiceByName(changes.voiceName.newValue);
   });
-
-  function setVoiceByName(name) {
-    if (!name) { voice = null; return; }
-    const voices = speechSynthesis.getVoices();
-    voice = voices.find(v => v.name === name) || null;
-    // Voices may not be loaded yet; retry once they are
-    if (!voice) {
-      speechSynthesis.addEventListener('voiceschanged', () => {
-        voice = speechSynthesis.getVoices().find(v => v.name === name) || null;
-      }, { once: true });
-    }
-  }
 
   // ── TTS helper ──────────────────────────────────────────────
   function speak(text) {
     if (!enabled || !text.trim()) return;
-    // Cancel any currently queued speech so urgent messages aren't delayed
-    // (comment this out if you prefer messages to queue up)
-    // speechSynthesis.cancel();
-
-    const utt = new SpeechSynthesisUtterance(text);
-    utt.rate   = rate;
-    utt.pitch  = pitch;
-    utt.volume = volume;
-    if (voice) utt.voice = voice;
-    speechSynthesis.speak(utt);
+    chrome.runtime.sendMessage({
+      target: 'background',
+      type: 'speak',
+      text,
+      settings: { rate, volume, kokoroVoice },
+    }).catch((error) => console.error('[Meet Chat TTS] Speech failed:', error));
   }
 
   // ── Parse a single chat message node ────────────────────────
