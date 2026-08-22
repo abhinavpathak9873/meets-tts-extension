@@ -19,7 +19,7 @@
     }
 
     body {
-      width: 300px;
+      width: 340px;
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -187,8 +187,15 @@
     .status.on  { background: rgba(110,231,183,.12); color: var(--accent); }
     .status.off { background: rgba(248,113,113,.10); color: var(--danger); }
 
+    .check-row { display: flex; align-items: flex-start; gap: 9px; color: var(--text); cursor: pointer; }
+    .check-row input { margin-top: 2px; accent-color: var(--accent); }
+    .check-copy { line-height: 1.35; }
+    .check-copy small { display: block; color: var(--muted); margin-top: 2px; }
+
     button { width: 100%; border: 0; border-radius: var(--radius); padding: 9px 10px; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #071015; font: inherit; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .55; cursor: wait; }
+    button.secondary { color: var(--text); background: var(--surface); border: 1px solid var(--border); }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .hint { color: var(--muted); font-size: 10px; line-height: 1.45; margin-top: 5px; }
 
     footer {
@@ -223,17 +230,36 @@
   <!-- Status -->
   <div class="status on" id="statusPill">🟢 Listening for messages</div>
 
+  <label class="check-row">
+    <input type="checkbox" id="autoOpenChat" checked />
+    <span class="check-copy">Keep Meet chat monitored<small>Reopens the chat panel if Meet closes it, including while the tab is in the background.</small></span>
+  </label>
+
+  <label class="check-row">
+    <input type="checkbox" id="announceSender" checked />
+    <span class="check-copy">Say the sender's name<small>Useful when more than one person is chatting.</small></span>
+  </label>
+
   <!-- Voice selector -->
   <div class="field">
     <label>System voice</label>
     <select id="voiceSelect"></select>
-    <div class="hint">The best available English female-style voice is recommended automatically.</div>
+    <div class="hint">Includes installed voices plus an Indian English option when supported by your system.</div>
+  </div>
+
+  <!-- Pitch -->
+  <div class="field slider-field">
+    <label>Pitch</label>
+    <div class="slider-row">
+      <input type="range" id="pitch" min="0.5" max="1.5" step="0.05" value="1" />
+      <span class="val-badge" id="pitchVal">1.00</span>
+    </div>
   </div>
 
   <!-- Sender filter -->
   <div class="field">
     <label>Only read from (optional)</label>
-    <input type="text" id="filterSender" placeholder="e.g. Babe / GF name…" />
+    <input type="text" id="filterSender" placeholder="e.g. your friend's name" />
   </div>
 
   <!-- Speed -->
@@ -254,11 +280,14 @@
     </div>
   </div>
 
-  <button type="button" id="testVoice">Test voice</button>
+  <div class="button-row">
+    <button type="button" id="testVoice">Test voice</button>
+    <button type="button" class="secondary" id="stopVoice">Stop speaking</button>
+  </div>
 
 </div>
 
-<footer>Works on meet.google.com · Reload Meet tab after install</footer>
+<footer>Only received messages are spoken · Chrome may stay in the background</footer>
 
 <script src="popup.js"></script>
 </body>

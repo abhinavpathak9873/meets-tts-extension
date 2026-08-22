@@ -1,14 +1,16 @@
 # Meet Chat TTS
 
-A Chrome extension that detects new Google Meet chat messages and reads them aloud with Chrome's built-in speech engine.
+A Chrome extension designed for accessible conversations with people who communicate through Google Meet chat. It reads received messages aloud through Chrome's extension-level speech queue, even when the Meet tab is in the background.
 
 ## Features
 
-- Automatically recommends the best available English female-style system voice
-- Uses Chrome's built-in speech engine with no model download
-- Queues messages so none are cut off
-- Optional sender filter, speed, and volume controls
-- One-click voice test and model-download progress
+- Never reads messages sent by the local Meet user
+- Keeps the Meet chat panel monitored automatically
+- Continues speaking when Meet is not the active tab or desktop
+- Indian, American, British, automatic, and installed voice choices
+- Sender announcements, sender filtering, speed, pitch, and volume controls
+- Queues received messages so rapid replies are not cut off
+- One-click voice test and stop controls
 
 ## Build and install
 
@@ -28,4 +30,4 @@ npm run check
 npm run build
 ```
 
-The extension uses Chrome's Web Speech API directly in the Google Meet tab.
+The content script only detects canonical Meet message records. It waits briefly for Meet to finish rendering each record, rejects both known self-message markers, requires a real sender label, and deduplicates by Meet's message ID. Speech is handled by the extension service worker through `chrome.tts`, so audio is not tied to page visibility.

@@ -1,167 +1,144 @@
-// ── Meet Chat TTS ──────────────────────────────────────────────
-// Watches the Google Meet chat panel for new messages and reads
-// them aloud using Chrome's built-in Web Speech API.
-// ───────────────────────────────────────────────────────────────
-
+// Meet Chat TTS — watches canonical Google Meet chat messages and sends
+// received messages to the extension-level speech queue.
 (function () {
   'use strict';
 
-  // ── State ───────────────────────────────────────────────────
-  let enabled = true;
-  let rate    = 1.0;
-  let volume  = 1.0;
-  let voiceName = '';
-  let voice = null;
-  let filterSender = ''; // Only read messages from this sender ('' = everyone)
+  const MESSAGE_SELECTOR = '[data-message-id][jscontroller="RrV5Ic"]';
+  const defaults = {
+    enabled: true,
+    autoOpenChat: true,
+    announceSender: true,
+    filterSender: '',
+    rate: 1,
+    pitch: 1,
+    volume: 1,
+    voiceMode: 'default',
+  };
+  let settings = { ...defaults };
+  const seenIds = new Set();
+  const pendingIds = new Set();
+  let observer;
 
-  // Track messages we've already spoken so we don't repeat on DOM re-renders
-  const spoken = new WeakSet();
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  // ── Load persisted settings ─────────────────────────────────
-  chrome.storage.sync.get(
-    { enabled: true, rate: 1.0, volume: 1.0, voiceName: '', filterSender: '' },
-    (s) => {
-      enabled      = s.enabled;
-      rate         = s.rate;
-      volume       = s.volume;
-      voiceName    = s.voiceName;
-      filterSender = s.filterSender;
-      selectVoice();
-    }
-  );
-
-  // ── Listen for settings changes from the popup ──────────────
-  chrome.storage.onChanged.addListener((changes) => {
-    if ('enabled'      in changes) enabled      = changes.enabled.newValue;
-    if ('rate'         in changes) rate         = changes.rate.newValue;
-    if ('volume'       in changes) volume       = changes.volume.newValue;
-    if ('voiceName'    in changes) { voiceName = changes.voiceName.newValue; selectVoice(); }
-    if ('filterSender' in changes) filterSender = changes.filterSender.newValue;
-  });
-
-  function voiceScore(candidate) {
-    const name = candidate.name.toLowerCase();
-    let score = candidate.lang.startsWith('en') ? 10 : 0;
-    if (/google|microsoft|natural|premium|enhanced/.test(name)) score += 8;
-    if (/female|zira|samantha|victoria|ava|aria|jenny|susan|hazel|serena|karen|moira|tessa/.test(name)) score += 10;
-    if (/male|david|mark|daniel|george|alex/.test(name)) score -= 8;
-    return score;
+  function getSettings() {
+    return new Promise((resolve) => chrome.storage.sync.get(defaults, resolve));
   }
 
-  function selectVoice() {
-    const voices = speechSynthesis.getVoices();
-    voice = voices.find((candidate) => candidate.name === voiceName) ||
-      voices.filter((candidate) => candidate.lang.startsWith('en')).sort((a, b) => voiceScore(b) - voiceScore(a))[0] ||
-      voices[0] || null;
-  }
-  speechSynthesis.addEventListener('voiceschanged', selectVoice);
-
-  // ── TTS helper ──────────────────────────────────────────────
-  function speak(text) {
-    if (!enabled || !text.trim()) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = rate;
-    utterance.volume = volume;
-    if (voice) utterance.voice = voice;
-    speechSynthesis.speak(utterance);
+  function canonicalMessages(root) {
+    if (root.nodeType !== Node.ELEMENT_NODE) return [];
+    const messages = [];
+    if (root.matches?.(MESSAGE_SELECTOR)) messages.push(root);
+    root.querySelectorAll?.(MESSAGE_SELECTOR).forEach((node) => messages.push(node));
+    return messages;
   }
 
-  // ── Parse a single chat message node ────────────────────────
-  // Google Meet renders chat messages in several slightly different
-  // ways depending on the version; we try multiple selectors.
-  function extractMessage(node) {
-    // Sender name — Meet puts it in a span with data-self-name or
-    // an element with class containing "sender" or similar.
-    const senderEl =
-      node.querySelector('[data-sender-name]')     ||
-      node.querySelector('[class*="sender"]')       ||
-      node.querySelector('[class*="author"]')       ||
-      node.querySelector('[class*="name"]');
-
-    // Message text — look for the actual content block
-    const msgEl =
-      node.querySelector('[class*="message-text"]') ||
-      node.querySelector('[class*="messageText"]')  ||
-      node.querySelector('[class*="content"]')       ||
-      node.querySelector('[jsname="dTKtvb"]')        || // current Meet message body
-      node.querySelector('[jsname="MuzmKe"]')        || // known Meet jsname
-      node.querySelector('[jsname="r4nke"]')         ||
-      node.querySelector('span[jsname]');
-
-    const sender  = senderEl ? senderEl.textContent.trim() : '';
-    const message = msgEl    ? msgEl.textContent.trim()    : node.textContent.trim();
-
-    return { sender, message };
+  function getMessageData(node) {
+    const group = node.closest('[jsname="Ypafjf"]');
+    const senderEl = group?.querySelector('.poVWob');
+    const own = Boolean(
+      group?.classList.contains('ydIQ1d') ||
+      node.querySelector('.chmVPb') ||
+      node.matches('[data-self-name="true"]') ||
+      node.querySelector('[data-self-name="true"]'),
+    );
+    const sender = senderEl?.textContent?.trim() || '';
+    const message = node.querySelector('[jsname="dTKtvb"]')?.textContent?.trim() || '';
+    return { own, sender, message };
   }
 
-  // ── Handle a newly detected message node ────────────────────
-  function handleNode(node) {
-    if (spoken.has(node)) return;
-    spoken.add(node);
+  function queueMessage(node) {
+    const id = node.getAttribute('data-message-id');
+    if (!id || seenIds.has(id) || pendingIds.has(id)) return;
+    pendingIds.add(id);
 
-    // Current Meet builds put this class on the inner bubble for messages
-    // authored by the local participant. Never speak our own messages.
-    const isOwnMessage =
-      node.matches?.('.chmVPb, [data-self-name="true"]') ||
-      node.querySelector?.('.chmVPb, [data-self-name="true"]');
-    if (isOwnMessage) return;
+    // Meet adds ownership and sender classes shortly after inserting the shell.
+    setTimeout(async () => {
+      pendingIds.delete(id);
+      if (seenIds.has(id)) return;
+      seenIds.add(id);
 
-    const { sender, message } = extractMessage(node);
-    if (!message) return;
+      const { own, sender, message } = getMessageData(node);
+      if (own || !sender || !message || /^(you|me)$/i.test(sender)) return;
+      if (!settings.enabled) return;
+      if (settings.filterSender && !sender.toLowerCase().includes(settings.filterSender.toLowerCase())) return;
 
-    // Fallback for Meet variants that label the local sender in text.
-    if (/^(you|me)$/i.test(sender)) return;
-
-    // If a sender filter is set, skip messages not from that sender
-    if (filterSender && sender && !sender.toLowerCase().includes(filterSender.toLowerCase())) return;
-
-    const label = sender ? `${sender} says: ${message}` : message;
-    speak(label);
+      const text = settings.announceSender ? `${sender} says: ${message}` : message;
+      try {
+        const result = await chrome.runtime.sendMessage({ target: 'background', type: 'speak', text, settings });
+        if (!result?.ok) throw new Error(result?.error || 'Speech engine did not respond');
+        chrome.storage.local.set({
+          meetStatus: 'monitoring',
+          lastReceivedAt: Date.now(),
+          lastSender: sender,
+        });
+      } catch (error) {
+        console.error('[Meet Chat TTS] Speech failed:', error);
+        chrome.storage.local.set({ meetStatus: 'error', lastError: error.message });
+      }
+    }, 350);
   }
 
-  // ── MutationObserver ─────────────────────────────────────────
-  // Google Meet renders chat inside a scrollable panel.
-  // We watch the entire document body for nodes being added that
-  // look like chat messages, using multiple heuristic selectors.
-  const MSG_SELECTORS = [
-    '[data-message-id]',
-    '[jsname="xysKfd"]',   // observed in 2024 Meet builds
-    '[jsname="pjBHLc"]',
-    '[class*="oIy2qc"]',
-    '[class*="chat-message"]',
-    '[class*="chatMessage"]',
-    '[class*="message-item"]',
-    '[class*="messageItem"]',
-  ];
+  function markExistingMessagesSeen() {
+    document.querySelectorAll(MESSAGE_SELECTOR).forEach((node) => {
+      const id = node.getAttribute('data-message-id');
+      if (id) seenIds.add(id);
+    });
+  }
 
-  const observer = new MutationObserver((mutations) => {
-    for (const mutation of mutations) {
-      for (const node of mutation.addedNodes) {
-        if (node.nodeType !== 1) continue; // elements only
+  function chatButton() {
+    return [...document.querySelectorAll('button')].find((button) =>
+      button.getAttribute('aria-label') === 'Chat with everyone',
+    );
+  }
 
-        // Check if this node itself is a message
-        if (MSG_SELECTORS.some(sel => node.matches && node.matches(sel))) {
-          handleNode(node);
-          continue;
-        }
+  function ensureChatPanel() {
+    if (!settings.autoOpenChat) return false;
+    const button = chatButton();
+    if (!button || button.getAttribute('aria-expanded') === 'true') return false;
+    button.click();
+    return true;
+  }
 
-        // Or if it contains messages
-        for (const sel of MSG_SELECTORS) {
-          node.querySelectorAll && node.querySelectorAll(sel).forEach(handleNode);
+  async function start() {
+    settings = await getSettings();
+    const opened = ensureChatPanel();
+    if (opened) await wait(800);
+
+    // Never read chat history that existed before the extension began monitoring.
+    markExistingMessagesSeen();
+    observer = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const added of mutation.addedNodes) {
+          canonicalMessages(added).forEach(queueMessage);
         }
       }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    setInterval(ensureChatPanel, 2000);
+    chrome.storage.local.set({ meetStatus: 'monitoring', meetConnectedAt: Date.now() });
+    console.log('[Meet Chat TTS] Monitoring received messages in the background.');
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'sync') return;
+    for (const [key, change] of Object.entries(changes)) {
+      if (key in defaults) settings[key] = change.newValue;
+    }
+    if (changes.autoOpenChat?.newValue) ensureChatPanel();
+    if (changes.enabled?.newValue === false) {
+      chrome.runtime.sendMessage({ target: 'background', type: 'stop' }).catch(() => {});
     }
   });
 
-  // Start observing once the page is interactive
-  function startObserving() {
-    observer.observe(document.body, { childList: true, subtree: true });
-    console.log('[Meet Chat TTS] 🎙️ Listening for chat messages…');
-  }
+  window.addEventListener('pagehide', () => {
+    observer?.disconnect();
+    chrome.storage.local.set({ meetStatus: 'disconnected' });
+  });
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startObserving);
+    document.addEventListener('DOMContentLoaded', start, { once: true });
   } else {
-    startObserving();
+    start();
   }
 })();

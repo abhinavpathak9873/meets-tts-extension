@@ -1,93 +1,132 @@
 const $ = (id) => document.getElementById(id);
 const els = {
-  enabled: $('enabled'), voiceSelect: $('voiceSelect'), filterSender: $('filterSender'),
-  rate: $('rate'), volume: $('volume'), rateVal: $('rateVal'), volumeVal: $('volumeVal'),
-  statusPill: $('statusPill'), testVoice: $('testVoice'),
+  enabled: $('enabled'), autoOpenChat: $('autoOpenChat'), announceSender: $('announceSender'),
+  voiceSelect: $('voiceSelect'), filterSender: $('filterSender'), rate: $('rate'), pitch: $('pitch'),
+  volume: $('volume'), rateVal: $('rateVal'), pitchVal: $('pitchVal'), volumeVal: $('volumeVal'),
+  statusPill: $('statusPill'), testVoice: $('testVoice'), stopVoice: $('stopVoice'),
 };
-let savedVoiceName = '';
+const defaults = {
+  enabled: true, autoOpenChat: true, announceSender: true, voiceMode: 'default',
+  filterSender: '', rate: 1, pitch: 1, volume: 1,
+};
+let savedVoiceMode = 'default';
 
 function voiceScore(voice) {
-  const name = voice.name.toLowerCase();
-  let score = voice.lang.startsWith('en') ? 10 : 0;
-  if (/google|microsoft|natural|premium|enhanced/.test(name)) score += 8;
-  if (/female|zira|samantha|victoria|ava|aria|jenny|susan|hazel|serena|karen|moira|tessa/.test(name)) score += 10;
+  const name = (voice.voiceName || '').toLowerCase();
+  const lang = (voice.lang || '').toLowerCase();
+  let score = lang === 'en-in' ? 50 : lang.startsWith('en') ? 15 : 0;
+  if (/female|natural|premium|enhanced|google|microsoft/.test(name)) score += 12;
+  if (/zira|samantha|victoria|ava|aria|jenny|susan|hazel|serena|karen|moira|tessa|veena|aditi|priya|neerja/.test(name)) score += 14;
   if (/male|david|mark|daniel|george|alex/.test(name)) score -= 8;
   return score;
 }
 
-function populateVoices() {
-  const voices = speechSynthesis.getVoices()
-    .filter((voice) => voice.lang.startsWith('en'))
-    .sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+async function populateVoices() {
+  const result = await chrome.runtime.sendMessage({ target: 'background', type: 'voices' });
+  const voices = (result?.voices || [])
+    .filter((voice) => !voice.lang || voice.lang.toLowerCase().startsWith('en'))
+    .sort((a, b) => voiceScore(b) - voiceScore(a) || (a.voiceName || '').localeCompare(b.voiceName || ''));
+
   els.voiceSelect.replaceChildren();
-  for (const [index, voice] of voices.entries()) {
+  const baseOptions = [
+    ['default', '✨ Best available voice (recommended)'],
+    ['lang:en-IN', '🇮🇳 Indian English — system voice'],
+    ['lang:en-US', '🇺🇸 American English — system voice'],
+    ['lang:en-GB', '🇬🇧 British English — system voice'],
+  ];
+  for (const [value, label] of baseOptions) {
     const option = document.createElement('option');
-    option.value = voice.name;
-    option.textContent = `${voice.name} (${voice.lang})${index === 0 ? ' — recommended' : ''}`;
+    option.value = value;
+    option.textContent = label;
     els.voiceSelect.append(option);
   }
-  if (savedVoiceName && voices.some((voice) => voice.name === savedVoiceName)) {
-    els.voiceSelect.value = savedVoiceName;
+  if (voices.length) {
+    const group = document.createElement('optgroup');
+    group.label = 'Installed voices';
+    for (const voice of voices) {
+      const option = document.createElement('option');
+      option.value = `voice:${voice.voiceName}`;
+      option.textContent = `${voice.voiceName} (${voice.lang || 'system'})`;
+      group.append(option);
+    }
+    els.voiceSelect.append(group);
   }
+  els.voiceSelect.value = [...els.voiceSelect.options].some((option) => option.value === savedVoiceMode)
+    ? savedVoiceMode : 'default';
 }
 
 function updateLabels() {
   els.rateVal.textContent = `${parseFloat(els.rate.value).toFixed(2)}×`;
+  els.pitchVal.textContent = parseFloat(els.pitch.value).toFixed(2);
   els.volumeVal.textContent = `${Math.round(els.volume.value * 100)}%`;
 }
 
 function updateStatus(on, text) {
-  els.statusPill.textContent = text || (on ? '🟢 Listening for messages' : '🔴 TTS paused');
+  els.statusPill.textContent = text || (on ? '🟢 Monitoring Meet in background' : '🔴 Chat reader paused');
   els.statusPill.className = `status ${on ? 'on' : 'off'}`;
 }
 
-function settings() {
+function currentSettings() {
   return {
     enabled: els.enabled.checked,
-    rate: parseFloat(els.rate.value),
-    volume: parseFloat(els.volume.value),
-    voiceName: els.voiceSelect.value,
+    autoOpenChat: els.autoOpenChat.checked,
+    announceSender: els.announceSender.checked,
+    voiceMode: els.voiceSelect.value || 'default',
     filterSender: els.filterSender.value.trim(),
+    rate: parseFloat(els.rate.value),
+    pitch: parseFloat(els.pitch.value),
+    volume: parseFloat(els.volume.value),
   };
 }
 
 function save() {
-  const value = settings();
+  const value = currentSettings();
   chrome.storage.sync.set(value);
   updateLabels();
   updateStatus(value.enabled);
 }
 
-chrome.storage.sync.get(
-  { enabled: true, rate: 1, volume: 1, voiceName: '', filterSender: '' },
-  (saved) => {
-    savedVoiceName = saved.voiceName;
-    els.enabled.checked = saved.enabled;
-    els.rate.value = saved.rate;
-    els.volume.value = saved.volume;
-    els.filterSender.value = saved.filterSender;
-    populateVoices();
-    updateLabels();
-    updateStatus(saved.enabled);
-  },
-);
+chrome.storage.sync.get(defaults, async (saved) => {
+  savedVoiceMode = saved.voiceMode;
+  els.enabled.checked = saved.enabled;
+  els.autoOpenChat.checked = saved.autoOpenChat;
+  els.announceSender.checked = saved.announceSender;
+  els.filterSender.value = saved.filterSender;
+  els.rate.value = saved.rate;
+  els.pitch.value = saved.pitch;
+  els.volume.value = saved.volume;
+  await populateVoices();
+  updateLabels();
+  updateStatus(saved.enabled);
+});
 
-speechSynthesis.addEventListener('voiceschanged', populateVoices);
-[els.enabled, els.voiceSelect, els.filterSender].forEach((el) => el.addEventListener('change', save));
-[els.rate, els.volume].forEach((el) => {
+chrome.storage.local.get({ meetStatus: 'unknown', lastReceivedAt: 0 }, (state) => {
+  if (state.meetStatus === 'error') updateStatus(false, '⚠️ Speech error — try another voice');
+  if (state.meetStatus === 'disconnected') updateStatus(false, '⚠️ Open or reload a Google Meet tab');
+});
+
+[els.enabled, els.autoOpenChat, els.announceSender, els.voiceSelect, els.filterSender]
+  .forEach((el) => el.addEventListener('change', save));
+[els.rate, els.pitch, els.volume].forEach((el) => {
   el.addEventListener('input', updateLabels);
   el.addEventListener('change', save);
 });
 
-els.testVoice.addEventListener('click', () => {
+els.testVoice.addEventListener('click', async () => {
   save();
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance('Hi! Your Meet chat voice is working.');
-  utterance.rate = parseFloat(els.rate.value);
-  utterance.volume = parseFloat(els.volume.value);
-  utterance.voice = speechSynthesis.getVoices().find((voice) => voice.name === els.voiceSelect.value) || null;
-  utterance.onstart = () => updateStatus(true, '🟢 Voice test playing');
-  utterance.onerror = () => updateStatus(false, '⚠️ Chrome could not play this voice');
-  utterance.onend = () => updateStatus(els.enabled.checked);
-  speechSynthesis.speak(utterance);
+  els.testVoice.disabled = true;
+  updateStatus(true, '🔊 Testing selected voice…');
+  const result = await chrome.runtime.sendMessage({
+    target: 'background', type: 'speak',
+    text: 'Hi! I will read messages from your friend, even while Meet is in the background.',
+    settings: currentSettings(),
+  });
+  if (result?.ok) updateStatus(true, '🟢 Voice test started');
+  else updateStatus(false, `⚠️ ${result?.error || 'This voice is unavailable'}`);
+  els.testVoice.disabled = false;
+});
+
+els.stopVoice.addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ target: 'background', type: 'stop' });
+  updateStatus(els.enabled.checked, 'Speech stopped');
 });

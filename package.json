@@ -1,10 +1,10 @@
 {
   "name": "meet-chat-tts",
-  "version": "2.1.1",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check": "node --check content.js && node --check popup.js"
+    "check": "node --check content.js && node --check background.js && node --check popup.js"
   }
 }

@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Meet Chat TTS",
-  "version": "2.1.1",
-  "description": "Reads Google Meet chat aloud using a clear system voice.",
-  "permissions": ["storage"],
+  "version": "3.0.0",
+  "description": "Background chat reader for accessible Google Meet conversations.",
+  "permissions": ["storage", "tts"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
       "matches": ["https://meet.google.com/*"],
