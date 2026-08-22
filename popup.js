@@ -4,20 +4,31 @@ const els = {
   rate: $('rate'), volume: $('volume'), rateVal: $('rateVal'), volumeVal: $('volumeVal'),
   statusPill: $('statusPill'), testVoice: $('testVoice'),
 };
+let savedVoiceName = '';
 
-const voices = [
-  ['af_heart', 'Heart — warm, natural (recommended)'],
-  ['af_bella', 'Bella — expressive'],
-  ['af_nicole', 'Nicole — calm'],
-  ['af_sarah', 'Sarah — clear'],
-  ['af_kore', 'Kore — bright'],
-  ['bf_emma', 'Emma — British'],
-];
-for (const [value, label] of voices) {
-  const option = document.createElement('option');
-  option.value = value;
-  option.textContent = label;
-  els.voiceSelect.append(option);
+function voiceScore(voice) {
+  const name = voice.name.toLowerCase();
+  let score = voice.lang.startsWith('en') ? 10 : 0;
+  if (/google|microsoft|natural|premium|enhanced/.test(name)) score += 8;
+  if (/female|zira|samantha|victoria|ava|aria|jenny|susan|hazel|serena|karen|moira|tessa/.test(name)) score += 10;
+  if (/male|david|mark|daniel|george|alex/.test(name)) score -= 8;
+  return score;
+}
+
+function populateVoices() {
+  const voices = speechSynthesis.getVoices()
+    .filter((voice) => voice.lang.startsWith('en'))
+    .sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+  els.voiceSelect.replaceChildren();
+  for (const [index, voice] of voices.entries()) {
+    const option = document.createElement('option');
+    option.value = voice.name;
+    option.textContent = `${voice.name} (${voice.lang})${index === 0 ? ' — recommended' : ''}`;
+    els.voiceSelect.append(option);
+  }
+  if (savedVoiceName && voices.some((voice) => voice.name === savedVoiceName)) {
+    els.voiceSelect.value = savedVoiceName;
+  }
 }
 
 function updateLabels() {
@@ -35,7 +46,7 @@ function settings() {
     enabled: els.enabled.checked,
     rate: parseFloat(els.rate.value),
     volume: parseFloat(els.volume.value),
-    kokoroVoice: els.voiceSelect.value,
+    voiceName: els.voiceSelect.value,
     filterSender: els.filterSender.value.trim(),
   };
 }
@@ -48,44 +59,35 @@ function save() {
 }
 
 chrome.storage.sync.get(
-  { enabled: true, rate: 1, volume: 1, kokoroVoice: 'af_heart', filterSender: '' },
+  { enabled: true, rate: 1, volume: 1, voiceName: '', filterSender: '' },
   (saved) => {
+    savedVoiceName = saved.voiceName;
     els.enabled.checked = saved.enabled;
     els.rate.value = saved.rate;
     els.volume.value = saved.volume;
-    els.voiceSelect.value = saved.kokoroVoice;
     els.filterSender.value = saved.filterSender;
+    populateVoices();
     updateLabels();
     updateStatus(saved.enabled);
   },
 );
 
+speechSynthesis.addEventListener('voiceschanged', populateVoices);
 [els.enabled, els.voiceSelect, els.filterSender].forEach((el) => el.addEventListener('change', save));
 [els.rate, els.volume].forEach((el) => {
   el.addEventListener('input', updateLabels);
   el.addEventListener('change', save);
 });
 
-els.testVoice.addEventListener('click', async () => {
+els.testVoice.addEventListener('click', () => {
   save();
-  els.testVoice.disabled = true;
-  updateStatus(true, '⏳ Preparing natural voice…');
-  try {
-    const result = await chrome.runtime.sendMessage({
-      target: 'background', type: 'speak', text: 'Hi! Your Meet chat voice is ready.', settings: settings(),
-    });
-    if (!result?.ok) throw new Error(result?.error || 'The background audio engine did not respond. Reload the extension and try again.');
-    updateStatus(true, '🟢 Voice test started');
-  } catch (error) {
-    updateStatus(false, `⚠️ ${error.message}`);
-  } finally {
-    els.testVoice.disabled = false;
-  }
-});
-
-chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type !== 'tts-status') return;
-  if (message.status === 'loading') updateStatus(true, `⏳ Downloading voice${message.progress ? ` ${message.progress}%` : '…'}`);
-  if (message.status === 'ready') updateStatus(true, '🟢 Natural voice ready');
-  if (message.status === 'error') updateStatus(false, `⚠️ ${message.error}`);
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance('Hi! Your Meet chat voice is working.');
+  utterance.rate = parseFloat(els.rate.value);
+  utterance.volume = parseFloat(els.volume.value);
+  utterance.voice = speechSynthesis.getVoices().find((voice) => voice.name === els.voiceSelect.value) || null;
+  utterance.onstart = () => updateStatus(true, '🟢 Voice test playing');
+  utterance.onerror = () => updateStatus(false, '⚠️ Chrome could not play this voice');
+  utterance.onend = () => updateStatus(els.enabled.checked);
+  speechSynthesis.speak(utterance);
 });

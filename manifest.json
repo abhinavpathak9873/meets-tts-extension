@@ -1,16 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Meet Chat TTS",
-  "version": "2.0.1",
-  "description": "Reads Google Meet chat aloud with a natural, private Kokoro voice.",
-  "permissions": ["storage", "offscreen"],
-  "host_permissions": [
-    "https://huggingface.co/*",
-    "https://*.huggingface.co/*",
-    "https://*.hf.co/*",
-    "https://*.xethub.hf.co/*"
-  ],
-  "background": { "service_worker": "background.js", "type": "module" },
+  "version": "2.1.0",
+  "description": "Reads Google Meet chat aloud using a clear system voice.",
+  "permissions": ["storage"],
   "content_scripts": [
     {
       "matches": ["https://meet.google.com/*"],
@@ -30,8 +23,5 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  },
-  "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.xethub.hf.co"
   }
 }

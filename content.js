@@ -1,6 +1,6 @@
 // ── Meet Chat TTS ──────────────────────────────────────────────
 // Watches the Google Meet chat panel for new messages and reads
-// them aloud using a local Kokoro model in the extension.
+// them aloud using Chrome's built-in Web Speech API.
 // ───────────────────────────────────────────────────────────────
 
 (function () {
@@ -10,7 +10,8 @@
   let enabled = true;
   let rate    = 1.0;
   let volume  = 1.0;
-  let kokoroVoice = 'af_heart';
+  let voiceName = '';
+  let voice = null;
   let filterSender = ''; // Only read messages from this sender ('' = everyone)
 
   // Track messages we've already spoken so we don't repeat on DOM re-renders
@@ -18,13 +19,14 @@
 
   // ── Load persisted settings ─────────────────────────────────
   chrome.storage.sync.get(
-    { enabled: true, rate: 1.0, volume: 1.0, kokoroVoice: 'af_heart', filterSender: '' },
+    { enabled: true, rate: 1.0, volume: 1.0, voiceName: '', filterSender: '' },
     (s) => {
       enabled      = s.enabled;
       rate         = s.rate;
       volume       = s.volume;
-      kokoroVoice  = s.kokoroVoice;
+      voiceName    = s.voiceName;
       filterSender = s.filterSender;
+      selectVoice();
     }
   );
 
@@ -33,19 +35,35 @@
     if ('enabled'      in changes) enabled      = changes.enabled.newValue;
     if ('rate'         in changes) rate         = changes.rate.newValue;
     if ('volume'       in changes) volume       = changes.volume.newValue;
-    if ('kokoroVoice'  in changes) kokoroVoice  = changes.kokoroVoice.newValue;
+    if ('voiceName'    in changes) { voiceName = changes.voiceName.newValue; selectVoice(); }
     if ('filterSender' in changes) filterSender = changes.filterSender.newValue;
   });
+
+  function voiceScore(candidate) {
+    const name = candidate.name.toLowerCase();
+    let score = candidate.lang.startsWith('en') ? 10 : 0;
+    if (/google|microsoft|natural|premium|enhanced/.test(name)) score += 8;
+    if (/female|zira|samantha|victoria|ava|aria|jenny|susan|hazel|serena|karen|moira|tessa/.test(name)) score += 10;
+    if (/male|david|mark|daniel|george|alex/.test(name)) score -= 8;
+    return score;
+  }
+
+  function selectVoice() {
+    const voices = speechSynthesis.getVoices();
+    voice = voices.find((candidate) => candidate.name === voiceName) ||
+      voices.filter((candidate) => candidate.lang.startsWith('en')).sort((a, b) => voiceScore(b) - voiceScore(a))[0] ||
+      voices[0] || null;
+  }
+  speechSynthesis.addEventListener('voiceschanged', selectVoice);
 
   // ── TTS helper ──────────────────────────────────────────────
   function speak(text) {
     if (!enabled || !text.trim()) return;
-    chrome.runtime.sendMessage({
-      target: 'background',
-      type: 'speak',
-      text,
-      settings: { rate, volume, kokoroVoice },
-    }).catch((error) => console.error('[Meet Chat TTS] Speech failed:', error));
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = rate;
+    utterance.volume = volume;
+    if (voice) utterance.voice = voice;
+    speechSynthesis.speak(utterance);
   }
 
   // ── Parse a single chat message node ────────────────────────
