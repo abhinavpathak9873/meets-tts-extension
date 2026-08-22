@@ -83,6 +83,7 @@
       node.querySelector('[class*="message-text"]') ||
       node.querySelector('[class*="messageText"]')  ||
       node.querySelector('[class*="content"]')       ||
+      node.querySelector('[jsname="dTKtvb"]')        || // current Meet message body
       node.querySelector('[jsname="MuzmKe"]')        || // known Meet jsname
       node.querySelector('[jsname="r4nke"]')         ||
       node.querySelector('span[jsname]');
@@ -98,8 +99,18 @@
     if (spoken.has(node)) return;
     spoken.add(node);
 
+    // Current Meet builds put this class on the inner bubble for messages
+    // authored by the local participant. Never speak our own messages.
+    const isOwnMessage =
+      node.matches?.('.chmVPb, [data-self-name="true"]') ||
+      node.querySelector?.('.chmVPb, [data-self-name="true"]');
+    if (isOwnMessage) return;
+
     const { sender, message } = extractMessage(node);
     if (!message) return;
+
+    // Fallback for Meet variants that label the local sender in text.
+    if (/^(you|me)$/i.test(sender)) return;
 
     // If a sender filter is set, skip messages not from that sender
     if (filterSender && sender && !sender.toLowerCase().includes(filterSender.toLowerCase())) return;

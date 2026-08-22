@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Chat TTS",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Reads Google Meet chat aloud using a clear system voice.",
   "permissions": ["storage"],
   "content_scripts": [
